@@ -15,6 +15,7 @@
   - PlantUML 블록 없으면 → Java/plantuml.jar 불필요
   - D2 블록 없으면 → d2 CLI 불필요
   - 다이어그램 없는 순수 Markdown → Playwright만 필요
+- **로컬 이미지** — `![](그림/a.svg)`, `<img src="a.png">`처럼 Markdown 파일 기준 상대 경로·절대 경로 이미지를 PDF에 넣음. 원격(`https://`)과 `data:` 이미지는 브라우저가 그대로 불러옴
 - 한글 최적화 CSS (Apple SD Gothic Neo, Noto Sans KR, D2Coding)
 - GitHub 스타일 테이블 (zebra striping, header 배경색)
 - Blockquote 파란 accent, 코드 블록 syntax 스타일링
@@ -168,6 +169,7 @@ md2pdf-diagram-renderer/
 │   ├── html_builder.py        # Jinja2 HTML 문서 조립
 │   ├── logging_utils.py       # 로깅 설정
 │   ├── mermaid_renderer.py    # 최신 mermaid.js를 받아 Chromium 안에서 렌더링
+│   ├── images.py              # 로컬 이미지를 data URI로 넣음
 │   ├── parser.py              # Markdown 파싱 + 다이어그램 추출
 │   ├── pdf_renderer.py        # Playwright PDF 생성
 │   ├── assets/
@@ -245,6 +247,10 @@ CDN(jsDelivr, unpkg)에 닿지 못했고 받아 둔 사본도 없습니다. 네�
 
 - 오류 메시지의 `-:줄:열`은 D2 블록 안에서의 위치입니다
 - [play.d2lang.com](https://play.d2lang.com)에서 문법 검증
+
+### 이미지가 깨진 아이콘으로 나오는 경우
+
+`[WARNING] Image not found, left as is: <경로>`가 함께 나왔다면 그 경로에 파일이 없습니다. 상대 경로는 Markdown 파일이 있는 폴더 기준입니다(명령을 실행한 폴더가 아님). `Not an image type`은 확장자가 이미지가 아닌 파일이라 넣지 않았다는 뜻입니다.
 
 ### 한글이 깨지는 경우
 

@@ -13,6 +13,7 @@ from .diagram_renderers import (
 from .errors import InputParseError
 from .mermaid_renderer import MermaidScripts, load_mermaid_js
 from .html_builder import build_html_document
+from .images import inline_local_images
 from .parser import DiagramBlock, parse_markdown, placeholder_for
 
 
@@ -65,7 +66,8 @@ def render_markdown_to_pdf(
         mermaid_scripts=mermaid_scripts,
     )
 
-    body_html = parsed.html_body
+    # Before the diagrams go in: their SVG is not Markdown's to rewrite.
+    body_html = inline_local_images(parsed.html_body, input_path.parent)
     for index, fragment in rendered_fragments.items():
         body_html = body_html.replace(placeholder_for(index), fragment)
 
