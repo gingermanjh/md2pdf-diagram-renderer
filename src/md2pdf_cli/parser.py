@@ -7,8 +7,8 @@ from markdown_it import MarkdownIt
 
 from .errors import InputParseError
 
-DiagramKind = Literal["mermaid", "plantuml", "ascii"]
-_DIAGRAM_KINDS = {"mermaid", "plantuml", "ascii"}
+DiagramKind = Literal["mermaid", "plantuml", "d2", "ascii"]
+_DIAGRAM_KINDS = {"mermaid", "plantuml", "d2", "ascii"}
 _PLACEHOLDER_PREFIX = "MD2PDF_DIAGRAM_PLACEHOLDER_"
 
 

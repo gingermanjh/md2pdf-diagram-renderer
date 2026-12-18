@@ -50,3 +50,16 @@ def test_parser_renders_table_markdown() -> None:
 
     assert "<table>" in parsed.html_body
     assert parsed.diagram_blocks == []
+
+
+def test_parser_extracts_d2_block() -> None:
+    markdown = """```d2
+a -> b
+```
+"""
+
+    parsed = parse_markdown(markdown)
+
+    assert [block.kind for block in parsed.diagram_blocks] == ["d2"]
+    assert parsed.diagram_blocks[0].code == "a -> b\n"
+    assert placeholder_for(0) in parsed.html_body

@@ -67,6 +67,16 @@ def check_plantuml_dependencies(jar: Path | None = None) -> Path:
     return jar
 
 
+def check_d2_dependencies() -> None:
+    if shutil.which("d2") is None:
+        raise DependencyError(
+            [
+                "`d2` is missing. Install D2 "
+                "(`brew install d2`, or see https://d2lang.com/tour/install)."
+            ]
+        )
+
+
 def check_runtime_dependencies(project_root: Path) -> Path:
     """Backward-compatible wrapper that checks all dependencies at once."""
     check_common_dependencies()
@@ -109,6 +119,11 @@ def render_diagram_fragments(
                 timeout=config.timeout_seconds,
             )
             rendered[block.index] = _wrap_svg(svg, css_class="diagram-plantuml")
+            continue
+
+        if block.kind == "d2":
+            svg = _render_d2_svg(block=block, timeout=config.timeout_seconds)
+            rendered[block.index] = _wrap_svg(svg, css_class="diagram-d2")
             continue
 
         raise DiagramRenderError(
@@ -241,6 +256,53 @@ def _render_plantuml_svg(*, block: DiagramBlock, plantuml_jar: Path, timeout: in
             source_line=block.source_line,
             command=" ".join(command),
             stderr=result.stderr or "PlantUML output is not SVG.",
+        )
+
+    return svg
+
+
+def _render_d2_svg(*, block: DiagramBlock, timeout: int) -> str:
+    # `-` reads the source from stdin and writes the SVG to stdout.
+    # `--scale=1` keeps width/height on the root <svg>: the default fit-to-screen
+    # output has only a viewBox, which collapses to zero height inside <figure>.
+    command = ["d2", "--scale=1", "--pad=20", "--stdout-format=svg", "-", "-"]
+
+    try:
+        result = subprocess.run(
+            command,
+            input=block.code,
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            check=False,
+            timeout=timeout,
+        )
+    except subprocess.TimeoutExpired as exc:
+        raise DiagramRenderError(
+            kind="d2",
+            index=block.index,
+            source_line=block.source_line,
+            command=" ".join(command),
+            stderr=f"Timed out after {timeout} seconds",
+        ) from exc
+
+    if result.returncode != 0:
+        raise DiagramRenderError(
+            kind="d2",
+            index=block.index,
+            source_line=block.source_line,
+            command=" ".join(command),
+            stderr=result.stderr or result.stdout,
+        )
+
+    svg = result.stdout
+    if "<svg" not in svg or "</svg>" not in svg:
+        raise DiagramRenderError(
+            kind="d2",
+            index=block.index,
+            source_line=block.source_line,
+            command=" ".join(command),
+            stderr=result.stderr or "D2 output is not SVG.",
         )
 
     return svg

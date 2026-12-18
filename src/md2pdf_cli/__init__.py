@@ -8,6 +8,7 @@ import time
 from .config import RenderConfig, RenderResult
 from .diagram_renderers import (
     check_common_dependencies,
+    check_d2_dependencies,
     check_mermaid_dependencies,
     check_plantuml_dependencies,
     render_diagram_fragments,
@@ -47,10 +48,13 @@ def render_markdown_to_pdf(
 
     has_mermaid = any(b.kind == "mermaid" for b in parsed.diagram_blocks)
     has_plantuml = any(b.kind == "plantuml" for b in parsed.diagram_blocks)
+    has_d2 = any(b.kind == "d2" for b in parsed.diagram_blocks)
 
     check_common_dependencies()
     if has_mermaid:
         check_mermaid_dependencies()
+    if has_d2:
+        check_d2_dependencies()
     plantuml_jar: Path | None = None
     if has_plantuml:
         plantuml_jar = check_plantuml_dependencies()

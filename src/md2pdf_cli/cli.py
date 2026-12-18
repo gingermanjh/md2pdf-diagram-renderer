@@ -11,7 +11,7 @@ from .logging_utils import configure_logging
 
 app = typer.Typer(
     name="md2pdf",
-    help="Render Markdown with mermaid/plantuml/ascii fenced blocks to a PDF file.",
+    help="Render Markdown with mermaid/plantuml/d2/ascii fenced blocks to a PDF file.",
     add_completion=False,
 )
 
