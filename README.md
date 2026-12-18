@@ -164,7 +164,7 @@ md2pdf-diagram-renderer/
 │   ├── _bootstrap.py          # PlantUML JAR 다운로드 (md2pdf-bootstrap)
 │   ├── cli.py                 # Typer CLI 엔트리포인트
 │   ├── config.py              # RenderConfig / RenderResult dataclass
-│   ├── diagram_renderers.py   # Mermaid, PlantUML, ASCII 렌더링
+│   ├── diagram_renderers.py   # Mermaid, PlantUML, D2, ASCII 렌더링
 │   ├── errors.py              # 예외 계층 + exit code
 │   ├── html_builder.py        # Jinja2 HTML 문서 조립
 │   ├── logging_utils.py       # 로깅 설정
