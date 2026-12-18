@@ -7,7 +7,6 @@ import pytest
 from md2pdf_cli.diagram_renderers import (
     check_common_dependencies,
     check_d2_dependencies,
-    check_mermaid_dependencies,
     check_plantuml_dependencies,
     check_runtime_dependencies,
 )
@@ -112,46 +111,6 @@ def test_check_common_dependencies_succeeds_with_playwright(
     _install_fake_playwright(monkeypatch)
     # Should not raise
     check_common_dependencies()
-
-
-def test_check_mermaid_dependencies_reports_missing_node(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    def _which(name: str) -> str | None:
-        if name == "node":
-            return None
-        return "/bin/mock"
-
-    monkeypatch.setattr("md2pdf_cli.diagram_renderers.shutil.which", _which)
-
-    with pytest.raises(DependencyError) as exc_info:
-        check_mermaid_dependencies()
-
-    assert "`node` is missing" in str(exc_info.value)
-
-
-def test_check_mermaid_dependencies_reports_missing_npx(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    def _which(name: str) -> str | None:
-        if name == "npx":
-            return None
-        return "/bin/mock"
-
-    monkeypatch.setattr("md2pdf_cli.diagram_renderers.shutil.which", _which)
-
-    with pytest.raises(DependencyError) as exc_info:
-        check_mermaid_dependencies()
-
-    assert "`npx` is missing" in str(exc_info.value)
-
-
-def test_check_mermaid_dependencies_succeeds(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    monkeypatch.setattr("md2pdf_cli.diagram_renderers.shutil.which", lambda _name: "/bin/mock")
-    # Should not raise
-    check_mermaid_dependencies()
 
 
 def test_check_plantuml_dependencies_missing_jar(tmp_path) -> None:

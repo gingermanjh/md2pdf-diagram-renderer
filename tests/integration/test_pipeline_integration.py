@@ -19,7 +19,7 @@ def _integration_ready() -> tuple[bool, str]:
     if not RUN_INTEGRATION:
         return False, "Set RUN_MD2PDF_INTEGRATION=1 to run integration tests"
 
-    required_bins = ["node", "npx", "java"]
+    required_bins = ["java"]
     missing_bins = [name for name in required_bins if shutil.which(name) is None]
     if missing_bins:
         return False, f"Missing command(s): {', '.join(missing_bins)}"

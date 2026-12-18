@@ -12,7 +12,6 @@ import pytest
 from md2pdf_cli._bootstrap import _progress_hook, download_plantuml_jar
 from md2pdf_cli.config import RenderConfig
 from md2pdf_cli.diagram_renderers import (
-    _render_mermaid_svg,
     _render_plantuml_svg,
     render_diagram_fragments,
 )
@@ -27,50 +26,6 @@ from md2pdf_cli.parser import DiagramBlock
 
 
 # --- SVG validation edge cases ---
-
-
-class TestMermaidSvgValidation:
-    def test_truncated_svg_missing_closing_tag(self, tmp_path: Path) -> None:
-        """SVG with opening tag but no closing tag should be rejected."""
-        block = DiagramBlock(kind="mermaid", code="graph TD\n  A-->B", index=0, source_line=1)
-
-        svg_file = tmp_path / "diagram-0.svg"
-        truncated_svg = '<svg xmlns="http://www.w3.org/2000/svg"><rect width="10" height="10"/>'
-        svg_file.write_text(truncated_svg, encoding="utf-8")
-
-        with patch("md2pdf_cli.diagram_renderers.subprocess.run") as mock_run:
-            mock_run.return_value = MagicMock(returncode=0, stdout="", stderr="")
-
-            with pytest.raises(DiagramRenderError, match="not a valid SVG"):
-                _render_mermaid_svg(block=block, temp_dir=tmp_path, timeout=30)
-
-    def test_valid_svg_passes(self, tmp_path: Path) -> None:
-        """A complete SVG should pass validation."""
-        block = DiagramBlock(kind="mermaid", code="graph TD\n  A-->B", index=0, source_line=1)
-
-        svg_file = tmp_path / "diagram-0.svg"
-        valid_svg = '<svg xmlns="http://www.w3.org/2000/svg"><rect/></svg>'
-        svg_file.write_text(valid_svg, encoding="utf-8")
-
-        with patch("md2pdf_cli.diagram_renderers.subprocess.run") as mock_run:
-            mock_run.return_value = MagicMock(returncode=0, stdout="", stderr="")
-            result = _render_mermaid_svg(block=block, temp_dir=tmp_path, timeout=30)
-
-        assert "<svg" in result
-        assert "</svg>" in result
-
-    def test_empty_output_file(self, tmp_path: Path) -> None:
-        """Empty SVG output file should be rejected."""
-        block = DiagramBlock(kind="mermaid", code="graph TD\n  A-->B", index=0, source_line=1)
-
-        svg_file = tmp_path / "diagram-0.svg"
-        svg_file.write_text("", encoding="utf-8")
-
-        with patch("md2pdf_cli.diagram_renderers.subprocess.run") as mock_run:
-            mock_run.return_value = MagicMock(returncode=0, stdout="", stderr="")
-
-            with pytest.raises(DiagramRenderError, match="not a valid SVG"):
-                _render_mermaid_svg(block=block, temp_dir=tmp_path, timeout=30)
 
 
 class TestPlantumlSvgValidation:
@@ -111,15 +66,6 @@ class TestPlantumlSvgValidation:
 
 
 class TestTimeoutHandling:
-    def test_mermaid_timeout_raises(self, tmp_path: Path) -> None:
-        block = DiagramBlock(kind="mermaid", code="graph TD\n  A-->B", index=0, source_line=5)
-
-        with patch("md2pdf_cli.diagram_renderers.subprocess.run") as mock_run:
-            mock_run.side_effect = subprocess.TimeoutExpired(cmd="npx", timeout=10)
-
-            with pytest.raises(DiagramRenderError, match="Timed out after 10 seconds"):
-                _render_mermaid_svg(block=block, temp_dir=tmp_path, timeout=10)
-
     def test_plantuml_timeout_raises(self, tmp_path: Path) -> None:
         block = DiagramBlock(kind="plantuml", code="@startuml\nA->B\n@enduml", index=0, source_line=3)
         jar = tmp_path / "plantuml.jar"
@@ -132,6 +78,21 @@ class TestTimeoutHandling:
                 _render_plantuml_svg(block=block, plantuml_jar=jar, timeout=30)
 
 
+# --- PlantUML command ---
+
+
+def test_plantuml_runs_headless(tmp_path: Path) -> None:
+    """On macOS a non-headless JVM starts AppKit and can stall for a minute on exit,
+    which turned a sub-second render into a timeout."""
+    block = DiagramBlock(kind="plantuml", code="@startuml\nA->B\n@enduml", index=0, source_line=1)
+    with patch("md2pdf_cli.diagram_renderers.subprocess.run") as mock_run:
+        mock_run.return_value = MagicMock(returncode=0, stdout="<svg></svg>", stderr="")
+        _render_plantuml_svg(block=block, plantuml_jar=tmp_path / "p.jar", timeout=5)
+
+    command = mock_run.call_args.args[0]
+    assert command.index("-Djava.awt.headless=true") < command.index("-jar")
+
+
 # --- Unsupported diagram kind ---
 
 
@@ -142,7 +103,7 @@ class TestUnsupportedDiagramKind:
 
         with pytest.raises(DiagramRenderError, match="Unsupported diagram kind"):
             render_diagram_fragments(
-                [block], temp_dir=tmp_path, plantuml_jar=None, config=config,
+                [block], plantuml_jar=None, config=config,
             )
 
 
@@ -227,34 +188,8 @@ class TestPlantumlJarMissing:
 
         with pytest.raises(DiagramRenderError, match="PlantUML jar path was not provided"):
             render_diagram_fragments(
-                [block], temp_dir=tmp_path, plantuml_jar=None, config=config,
+                [block], plantuml_jar=None, config=config,
             )
-
-
-# --- Mermaid non-zero exit code ---
-
-
-class TestMermaidNonZeroExit:
-    def test_non_zero_exit_raises(self, tmp_path: Path) -> None:
-        block = DiagramBlock(kind="mermaid", code="invalid diagram", index=0, source_line=1)
-
-        with patch("md2pdf_cli.diagram_renderers.subprocess.run") as mock_run:
-            mock_run.return_value = MagicMock(
-                returncode=1, stdout="", stderr="Parse error"
-            )
-
-            with pytest.raises(DiagramRenderError, match="Parse error"):
-                _render_mermaid_svg(block=block, temp_dir=tmp_path, timeout=30)
-
-    def test_no_output_file_raises(self, tmp_path: Path) -> None:
-        block = DiagramBlock(kind="mermaid", code="graph TD\n  A-->B", index=0, source_line=1)
-
-        with patch("md2pdf_cli.diagram_renderers.subprocess.run") as mock_run:
-            mock_run.return_value = MagicMock(returncode=0, stdout="", stderr="")
-            # Don't create the SVG file
-
-            with pytest.raises(DiagramRenderError, match="did not produce an SVG"):
-                _render_mermaid_svg(block=block, temp_dir=tmp_path, timeout=30)
 
 
 # --- Config validation ---
