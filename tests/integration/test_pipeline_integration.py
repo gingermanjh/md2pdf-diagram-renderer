@@ -97,3 +97,16 @@ def test_utf8_korean_document(tmp_path: Path) -> None:
 
     assert code == int(ExitCode.SUCCESS)
     assert out.exists()
+
+
+@pytest.mark.skipif(not _READY, reason=_REASON)
+@pytest.mark.skipif(shutil.which("d2") is None, reason="Missing command: d2")
+def test_d2_only_to_pdf(tmp_path: Path) -> None:
+    src = Path(__file__).resolve().parents[1] / "fixtures" / "d2.md"
+    out = tmp_path / "d2.pdf"
+
+    code = main([str(src), "-o", str(out)])
+
+    assert code == int(ExitCode.SUCCESS)
+    assert out.exists()
+    assert out.stat().st_size > 0

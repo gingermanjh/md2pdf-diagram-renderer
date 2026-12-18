@@ -1,6 +1,6 @@
 # md2pdf Diagram Renderer
 
-`mermaid`, `plantuml`, `ascii` fenced code block이 포함된 Markdown 파일을 고품질 PDF로 렌더링하는 Python CLI입니다. 한글 타이포그래피를 기본 지원하며, 다이어그램이 없는 문서는 Java/Node.js 없이도 변환할 수 있습니다.
+`mermaid`, `plantuml`, `d2`, `ascii` fenced code block이 포함된 Markdown 파일을 고품질 PDF로 렌더링하는 Python CLI입니다. 한글 타이포그래피를 기본 지원하며, 다이어그램이 없는 문서는 Java/Node.js 없이도 변환할 수 있습니다.
 
 ## Features
 
@@ -8,10 +8,12 @@
 - 다이어그램 블록 지원
   - ```` ```mermaid ```` — Flowchart, Sequence, Class, State, ER, Gantt, Pie, Gitgraph
   - ```` ```plantuml ```` — Sequence, Class, Activity, Component, State, Object, Use Case
+  - ```` ```d2 ```` — 아키텍처, 컨테이너 중첩, 흐름 (기본 레이아웃 dagre)
   - ```` ```ascii ```` — 그대로 monospace 렌더링
 - **Lazy 의존성 체크** — 문서에 포함된 다이어그램 종류만 검사
   - Mermaid 블록 없으면 → Node.js/npx 불필요
   - PlantUML 블록 없으면 → Java/plantuml.jar 불필요
+  - D2 블록 없으면 → d2 CLI 불필요
   - 다이어그램 없는 순수 Markdown → Playwright만 필요
 - 한글 최적화 CSS (Apple SD Gothic Neo, Noto Sans KR, D2Coding)
 - GitHub 스타일 테이블 (zebra striping, header 배경색)
@@ -27,13 +29,14 @@ Markdown ──▶ Parser ──▶ Diagram Renderer ──▶ HTML Builder ─�
                │              │                    │               │
           markdown-it    mermaid-cli (npx)      Jinja2        Playwright
                          plantuml.jar (java)                  Chromium
+                         d2 (stdin -> SVG)
                          ascii (HTML escape)
 ```
 
 **렌더링 파이프라인:**
 
 1. `parser.py` — markdown-it-py로 토큰화, 다이어그램 블록을 placeholder로 치환
-2. `diagram_renderers.py` — 각 다이어그램을 SVG로 렌더링 (Mermaid: npx CLI, PlantUML: java -jar pipe, ASCII: HTML escape)
+2. `diagram_renderers.py` — 각 다이어그램을 SVG로 렌더링 (Mermaid: npx CLI, PlantUML: java -jar pipe, D2: d2 CLI pipe, ASCII: HTML escape)
 3. `html_builder.py` — Jinja2 템플릿 + CSS로 HTML 문서 조립, placeholder를 SVG `<figure>`로 교체
 4. `pdf_renderer.py` — Playwright Chromium headless로 HTML → PDF 변환
 
@@ -47,6 +50,7 @@ Markdown ──▶ Parser ──▶ Diagram Renderer ──▶ HTML Builder ─�
 | Node.js 18+ / npx | Mermaid 블록 있을 때 | `node --version` |
 | Java 17+ | PlantUML 블록 있을 때 | `java --version` |
 | PlantUML JAR | PlantUML 블록 있을 때 | `md2pdf-bootstrap` |
+| d2 | D2 블록 있을 때 | `d2 --version` (`brew install d2`) |
 
 ## Install
 
@@ -59,6 +63,9 @@ playwright install chromium
 
 # (PlantUML 사용 시) JAR 다운로드 → ~/.local/share/md2pdf/plantuml.jar
 md2pdf-bootstrap
+
+# (D2 사용 시)
+brew install d2
 ```
 
 설치 후 `md2pdf`, `md2pdf-bootstrap` 두 개의 CLI가 PATH에 추가됩니다.
@@ -130,6 +137,12 @@ Bob --> Alice: Hi
 @enduml
 ```
 
+```d2
+api: API 서버
+db: 데이터베이스 {shape: cylinder}
+api -> db: 쿼리
+```
+
 ```ascii
 +--------+
 |  API   |
@@ -151,7 +164,7 @@ md2pdf-diagram-renderer/
 │   ├── _bootstrap.py          # PlantUML JAR 다운로드 (md2pdf-bootstrap)
 │   ├── cli.py                 # Typer CLI 엔트리포인트
 │   ├── config.py              # RenderConfig / RenderResult dataclass
-│   ├── diagram_renderers.py   # Mermaid, PlantUML, ASCII 렌더링
+│   ├── diagram_renderers.py   # Mermaid, PlantUML, D2, ASCII 렌더링
 │   ├── errors.py              # 예외 계층 + exit code
 │   ├── html_builder.py        # Jinja2 HTML 문서 조립
 │   ├── logging_utils.py       # 로깅 설정
@@ -189,8 +202,8 @@ md2pdf-diagram-renderer/
 | 코드 | 의미 | 일반적 원인 |
 |------|------|------------|
 | `0` | 성공 | — |
-| `2` | 의존성 오류 | node/npx/java/playwright/plantuml.jar 미설치 |
-| `3` | 다이어그램 렌더링 오류 | Mermaid/PlantUML 문법 오류 |
+| `2` | 의존성 오류 | node/npx/java/d2/playwright/plantuml.jar 미설치 |
+| `3` | 다이어그램 렌더링 오류 | Mermaid/PlantUML/D2 문법 오류 |
 | `4` | 입력/파싱 오류 | 파일 없음, UTF-8 아님, 마크다운 파싱 실패 |
 | `5` | PDF 렌더링 오류 | Playwright/Chromium 장애 |
 
@@ -217,6 +230,11 @@ playwright install chromium
 
 - PlantUML 문법을 [plantuml.com](https://www.plantuml.com/plantuml)에서 검증
 - Java 17+ 설치 확인: `java --version`
+
+### D2 렌더링 실패 (exit code 3)
+
+- 오류 메시지의 `-:줄:열`은 D2 블록 안에서의 위치입니다
+- `d2 fmt`나 [play.d2lang.com](https://play.d2lang.com)에서 문법 검증
 
 ### 한글이 깨지는 경우
 

@@ -6,6 +6,7 @@ import pytest
 
 from md2pdf_cli.diagram_renderers import (
     check_common_dependencies,
+    check_d2_dependencies,
     check_mermaid_dependencies,
     check_plantuml_dependencies,
     check_runtime_dependencies,
@@ -183,3 +184,13 @@ def test_check_plantuml_dependencies_returns_jar(
 
     result = check_plantuml_dependencies(jar=jar)
     assert result == jar
+
+def test_check_d2_dependencies_reports_missing_d2(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr("md2pdf_cli.diagram_renderers.shutil.which", lambda _name: None)
+
+    with pytest.raises(DependencyError) as exc_info:
+        check_d2_dependencies()
+
+    assert "`d2` is missing" in str(exc_info.value)
