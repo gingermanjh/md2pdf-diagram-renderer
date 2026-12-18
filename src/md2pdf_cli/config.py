@@ -16,7 +16,6 @@ class RenderConfig:
     margin_bottom: str = "0.5in"
     margin_left: str = "0.5in"
     timeout_seconds: int = 60
-    keep_temp: bool = False
     verbose: bool = False
 
     def __post_init__(self) -> None:

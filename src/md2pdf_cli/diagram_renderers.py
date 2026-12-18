@@ -8,6 +8,7 @@ import subprocess
 from ._paths import plantuml_jar_path
 from .config import RenderConfig
 from .errors import DependencyError, DiagramRenderError
+from .mermaid_renderer import MermaidScripts, render_mermaid_svgs
 from .parser import DiagramBlock
 
 
@@ -30,19 +31,6 @@ def check_common_dependencies() -> None:
                 "Playwright Chromium is not available. "
                 "Run `python -m playwright install chromium`."
             )
-
-    if messages:
-        raise DependencyError(messages)
-
-
-def check_mermaid_dependencies() -> None:
-    messages: list[str] = []
-
-    if shutil.which("node") is None:
-        messages.append("`node` is missing. Install Node.js 18+.")
-
-    if shutil.which("npx") is None:
-        messages.append("`npx` is missing. Install npm (npx is bundled with npm).")
 
     if messages:
         raise DependencyError(messages)
@@ -80,7 +68,6 @@ def check_d2_dependencies() -> None:
 def check_runtime_dependencies(project_root: Path) -> Path:
     """Backward-compatible wrapper that checks all dependencies at once."""
     check_common_dependencies()
-    check_mermaid_dependencies()
     jar = project_root / ".tools" / "plantuml.jar"
     return check_plantuml_dependencies(jar=jar)
 
@@ -88,11 +75,26 @@ def check_runtime_dependencies(project_root: Path) -> Path:
 def render_diagram_fragments(
     blocks: list[DiagramBlock],
     *,
-    temp_dir: Path,
     plantuml_jar: Path | None,
     config: RenderConfig,
+    mermaid_scripts: MermaidScripts | None = None,
 ) -> dict[int, str]:
     rendered: dict[int, str] = {}
+
+    mermaid_blocks = [block for block in blocks if block.kind == "mermaid"]
+    mermaid_svgs: dict[int, str] = {}
+    if mermaid_blocks:
+        if mermaid_scripts is None:
+            raise DiagramRenderError(
+                kind="mermaid",
+                index=mermaid_blocks[0].index,
+                source_line=mermaid_blocks[0].source_line,
+                command="mermaid.render (Playwright Chromium)",
+                stderr="Mermaid script was not provided.",
+            )
+        mermaid_svgs = render_mermaid_svgs(
+            mermaid_blocks, scripts=mermaid_scripts, timeout=config.timeout_seconds
+        )
 
     for block in blocks:
         if block.kind == "ascii":
@@ -100,8 +102,9 @@ def render_diagram_fragments(
             continue
 
         if block.kind == "mermaid":
-            svg = _render_mermaid_svg(block=block, temp_dir=temp_dir, timeout=config.timeout_seconds)
-            rendered[block.index] = _wrap_svg(svg, css_class="diagram-mermaid")
+            rendered[block.index] = _wrap_svg(
+                mermaid_svgs[block.index], css_class="diagram-mermaid"
+            )
             continue
 
         if block.kind == "plantuml":
@@ -142,76 +145,12 @@ def render_ascii_block(block: DiagramBlock) -> str:
     return f'<pre class="ascii-diagram">{content}</pre>'
 
 
-def _render_mermaid_svg(*, block: DiagramBlock, temp_dir: Path, timeout: int) -> str:
-    input_path = temp_dir / f"diagram-{block.index}.mmd"
-    output_path = temp_dir / f"diagram-{block.index}.svg"
-    input_path.write_text(block.code, encoding="utf-8")
-
-    command = [
-        "npx",
-        "--yes",
-        "@mermaid-js/mermaid-cli",
-        "-i",
-        str(input_path),
-        "-o",
-        str(output_path),
-        "-b",
-        "transparent",
-    ]
-
-    try:
-        result = subprocess.run(
-            command,
-            capture_output=True,
-            text=True,
-            encoding="utf-8",
-            check=False,
-            timeout=timeout,
-            cwd=str(temp_dir),
-        )
-    except subprocess.TimeoutExpired as exc:
-        raise DiagramRenderError(
-            kind="mermaid",
-            index=block.index,
-            source_line=block.source_line,
-            command=" ".join(command),
-            stderr=f"Timed out after {timeout} seconds",
-        ) from exc
-
-    if result.returncode != 0:
-        raise DiagramRenderError(
-            kind="mermaid",
-            index=block.index,
-            source_line=block.source_line,
-            command=" ".join(command),
-            stderr=result.stderr or result.stdout,
-        )
-
-    if not output_path.exists():
-        raise DiagramRenderError(
-            kind="mermaid",
-            index=block.index,
-            source_line=block.source_line,
-            command=" ".join(command),
-            stderr="Mermaid CLI did not produce an SVG file.",
-        )
-
-    svg = output_path.read_text(encoding="utf-8")
-    if "<svg" not in svg or "</svg>" not in svg:
-        raise DiagramRenderError(
-            kind="mermaid",
-            index=block.index,
-            source_line=block.source_line,
-            command=" ".join(command),
-            stderr="Mermaid output is not a valid SVG payload.",
-        )
-
-    return svg
-
-
 def _render_plantuml_svg(*, block: DiagramBlock, plantuml_jar: Path, timeout: int) -> str:
     command = [
         "java",
+        # Without it, macOS starts AppKit for font metrics and the JVM can then wait
+        # tens of seconds to exit after the SVG is already written.
+        "-Djava.awt.headless=true",
         "-jar",
         str(plantuml_jar),
         "-tsvg",

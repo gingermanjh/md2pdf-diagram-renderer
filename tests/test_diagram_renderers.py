@@ -40,7 +40,7 @@ def test_d2_block_is_wrapped_as_svg_figure(monkeypatch: pytest.MonkeyPatch, tmp_
     block = DiagramBlock(kind="d2", code="a -> b\n", index=0, source_line=1)
 
     rendered = render_diagram_fragments(
-        [block], temp_dir=tmp_path, plantuml_jar=None, config=RenderConfig()
+        [block], plantuml_jar=None, config=RenderConfig()
     )
 
     assert rendered[0] == '<figure class="diagram diagram-d2"><svg><text>a</text></svg></figure>'
@@ -57,7 +57,7 @@ def test_d2_compile_error_raises_with_source_line(
 
     with pytest.raises(DiagramRenderError) as exc_info:
         render_diagram_fragments(
-            [block], temp_dir=tmp_path, plantuml_jar=None, config=RenderConfig()
+            [block], plantuml_jar=None, config=RenderConfig()
         )
 
     message = str(exc_info.value)
@@ -71,7 +71,7 @@ def test_real_d2_svg_root_carries_a_size(tmp_path) -> None:
     block = DiagramBlock(kind="d2", code="a -> b\n", index=0, source_line=1)
 
     rendered = render_diagram_fragments(
-        [block], temp_dir=tmp_path, plantuml_jar=None, config=RenderConfig()
+        [block], plantuml_jar=None, config=RenderConfig()
     )
 
     root = re.search(r"<svg[^>]*>", rendered[0]).group(0)

@@ -1,19 +1,17 @@
 from __future__ import annotations
 
 from pathlib import Path
-import shutil
-import tempfile
 import time
 
 from .config import RenderConfig, RenderResult
 from .diagram_renderers import (
     check_common_dependencies,
     check_d2_dependencies,
-    check_mermaid_dependencies,
     check_plantuml_dependencies,
     render_diagram_fragments,
 )
 from .errors import InputParseError
+from .mermaid_renderer import MermaidScripts, load_mermaid_js
 from .html_builder import build_html_document
 from .parser import DiagramBlock, parse_markdown, placeholder_for
 
@@ -51,44 +49,40 @@ def render_markdown_to_pdf(
     has_d2 = any(b.kind == "d2" for b in parsed.diagram_blocks)
 
     check_common_dependencies()
+    mermaid_scripts: MermaidScripts | None = None
     if has_mermaid:
-        check_mermaid_dependencies()
+        mermaid_scripts = load_mermaid_js()
     if has_d2:
         check_d2_dependencies()
     plantuml_jar: Path | None = None
     if has_plantuml:
         plantuml_jar = check_plantuml_dependencies()
 
-    temp_dir = Path(tempfile.mkdtemp(prefix="md2pdf-"))
-    try:
-        rendered_fragments = render_diagram_fragments(
-            parsed.diagram_blocks,
-            temp_dir=temp_dir,
-            plantuml_jar=plantuml_jar,
-            config=config,
+    rendered_fragments = render_diagram_fragments(
+        parsed.diagram_blocks,
+        plantuml_jar=plantuml_jar,
+        config=config,
+        mermaid_scripts=mermaid_scripts,
+    )
+
+    body_html = parsed.html_body
+    for index, fragment in rendered_fragments.items():
+        body_html = body_html.replace(placeholder_for(index), fragment)
+
+    if "MD2PDF_DIAGRAM_PLACEHOLDER_" in body_html:
+        raise InputParseError(
+            "Internal placeholder replacement failed while assembling HTML."
         )
 
-        body_html = parsed.html_body
-        for index, fragment in rendered_fragments.items():
-            body_html = body_html.replace(placeholder_for(index), fragment)
+    document_html = build_html_document(
+        body_html=body_html,
+        title=input_path.stem,
+    )
 
-        if "MD2PDF_DIAGRAM_PLACEHOLDER_" in body_html:
-            raise InputParseError(
-                "Internal placeholder replacement failed while assembling HTML."
-            )
+    # Lazy import keeps CLI usable even when Playwright is not installed.
+    from .pdf_renderer import render_pdf_from_html
 
-        document_html = build_html_document(
-            body_html=body_html,
-            title=input_path.stem,
-        )
-
-        # Lazy import keeps CLI usable even when Playwright is not installed.
-        from .pdf_renderer import render_pdf_from_html
-
-        render_pdf_from_html(html=document_html, output_path=output_path, config=config)
-    finally:
-        if not config.keep_temp:
-            shutil.rmtree(temp_dir, ignore_errors=True)
+    render_pdf_from_html(html=document_html, output_path=output_path, config=config)
 
     elapsed_ms = int((time.perf_counter() - start) * 1000)
     return RenderResult(

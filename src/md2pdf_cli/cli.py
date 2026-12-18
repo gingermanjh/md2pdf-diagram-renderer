@@ -35,10 +35,6 @@ def main(
         int,
         typer.Option(help="Per-step timeout in seconds"),
     ] = 60,
-    keep_temp: Annotated[
-        bool,
-        typer.Option("--keep-temp", help="Keep temporary render artifacts"),
-    ] = False,
     verbose: Annotated[
         bool,
         typer.Option("--verbose", help="Enable verbose logging"),
@@ -64,7 +60,6 @@ def main(
             margin_bottom=margin_bottom,
             margin_left=margin_left,
             timeout_seconds=timeout_seconds,
-            keep_temp=keep_temp,
             verbose=verbose,
         )
 
